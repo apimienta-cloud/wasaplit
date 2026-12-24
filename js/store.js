@@ -46,7 +46,7 @@
   const un64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
   const pipe = async (u, t) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(t)).arrayBuffer());
   async function link(g) {
-    const base = location.href.split('#')[0];
+    const base = (window.WASAPLIT && window.WASAPLIT.WEB) || location.href.split('#')[0];
     if (API) return `${base}#/unirse/${g.id}`;
     return `${base}#/importar/${b64(await pipe(new TextEncoder().encode(JSON.stringify(g)), new CompressionStream('deflate-raw')))}`;
   }

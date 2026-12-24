@@ -99,10 +99,12 @@
     st.q = '';
     if (a === 'g' && Store.groups[b]) { if (st.gid !== b) st.tab = 'gastos'; st.gid = b; pintar(); scrollTo(0, 0); Store.sync(b); return; }
     st.gid = null; pintar();
+    if (!a) Object.keys(Store.groups).forEach(Store.sync);
     if (a === 'unirse') {
+      toast('Abriendo el grupo…');
       let g = null; try { g = await Store.join(b); } catch (e) { return toast('No se pudo abrir el grupo. Revisá tu conexión y probá de nuevo.'); }
       if (!g) return toast('Ese link no corresponde a ningún grupo.');
-      entrar(g.id);
+      $('#toast').innerHTML = ''; entrar(g.id);
     } else if (a === 'importar') {
       const nuevo = await Store.fromLink(b); if (!nuevo) { history.replaceState(null, '', '#/'); return toast('El link está incompleto. Pedí que te lo manden de nuevo.'); }
       const ya = Store.groups[nuevo.id]; Store.save(ya ? merge(ya, nuevo) : nuevo);
@@ -123,7 +125,7 @@
   const err = (m, el) => { $('.err', dlg).textContent = m; if (el) el.focus(); };
   const pieOk = (t, extra = '') => `${extra}<span class="err" role="alert"></span><button class="btn">${t}</button>`;
   const ops = (o, sel) => Object.entries(o).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(v)}</option>`).join('');
-  const curOps = sel => ops(CURS, sel);
+  const curSel = sel => `<div class="curs" role="radiogroup" aria-label="Moneda">${Object.keys(CURS).map(k => `<label><input type="radio" name="cur" value="${k}" ${k === sel ? 'checked' : ''}><span>${CURS[k]} ${k}</span></label>`).join('')}</div>`;
   const gente = g => Object.fromEntries(miembros(g).map(m => [m.id, nom(g, m.id)]));
   const cambiar = (g, f) => { const c = structuredClone(g); f(c); Store.save(c); pintar(); };
   const nuevoTs = viejo => Math.max(Date.now(), (viejo || 0) + 1);
@@ -134,7 +136,7 @@
   function formGrupo(g) {
     const ms = g ? miembros(g) : [], ed = !!g;
     abrir(ed ? 'Ajustes del grupo' : 'Crear grupo', `<label class="c">Nombre del grupo<input name="name" maxlength="60" autocomplete="off" placeholder="Asado del viernes" value="${ed ? esc(g.name) : ''}" ${ed ? '' : 'autofocus'}></label>
-      <label class="c">Moneda habitual<select name="cur">${curOps(ed ? g.cur : 'UYU')}</select></label>
+      <div class="c">Moneda habitual${curSel(ed ? g.cur : 'UYU')}</div>
       ${ed ? '' : '<label class="c">Tu nombre<input name="yo" maxlength="40" autocomplete="off"></label>'}
       <div><div class="c" style="margin-bottom:6px">${ed ? 'Personas' : 'El resto del grupo'}</div><div id="pers">${ed ? ms.map(filaPer).join('') : filaPer(null, 0) + filaPer(null, 1)}</div><button type="button" class="txt" data-act="mas">Agregar persona</button></div>
       <label class="check"><input type="checkbox" name="simplify" ${!ed || g.simplify ? 'checked' : ''}><span>Simplificar deudas<small>Junta las deudas cruzadas para que haya menos transferencias.</small></span></label>
@@ -165,7 +167,7 @@
     const d = { mode: e ? e.mode : 'igual', vals: {} }; let catTocada = !!e;
     if (e && Object.keys(e.vals).length) for (const k in e.vals) d.vals[k] = e.vals[k]; else if (e) { d.mode = 'montos'; d.vals = { ...e.shares }; } else ms.forEach(m => { d.vals[m.id] = 1; });
     abrir(e ? 'Editar gasto' : 'Cargar gasto', `<label class="c">¿En qué se gastó?<input name="desc" maxlength="80" autocomplete="off" placeholder="Carne, nafta, súper…" value="${e ? esc(e.desc) : ''}" ${e ? '' : 'autofocus'}></label>
-      <div class="c">Monto<div class="monto"><select name="cur" aria-label="Moneda">${curOps(e ? e.cur : g.cur)}</select><input name="amount" aria-label="Monto" inputmode="decimal" autocomplete="off" placeholder="0" value="${e ? num(e.amount) : ''}"></div></div>
+      <div class="c">Monto<div class="monto">${curSel(e ? e.cur : g.cur)}<input name="amount" aria-label="Monto" inputmode="decimal" autocomplete="off" placeholder="0" value="${e ? num(e.amount) : ''}"></div></div>
       <label class="c">Pagó<select name="payer">${ops(gente(g), e ? e.payer : me || ms[0].id)}</select></label>
       <div class="dos"><label class="c">Fecha<input type="date" name="date" value="${e ? e.date : hoy()}"></label><label class="c">Categoría<select name="cat">${ops(CATS, e ? e.cat : 'otros')}</select></label></div>
       <div><div class="c" style="margin-bottom:6px">¿Cómo se divide?</div><div class="modos">${[['igual', 'Igual'], ['montos', 'Montos'], ['porcentaje', '%'], ['partes', 'Partes']].map(([k, v]) => `<button type="button" data-m="${k}">${v}</button>`).join('')}</div><div id="partes"></div><p class="cierra" aria-live="polite"></p></div>`,
@@ -209,7 +211,7 @@
     const g = G(), e = id && g.entries[id], ms = miembros(g), me = Store.me(g.id), from = e ? e.payer : pre.from || me || ms[0].id;
     const to = e ? Object.keys(e.shares)[0] : pre.to || ms.find(m => m.id !== from).id, amt = e ? e.amount : +pre.amount || 0;
     abrir(e ? 'Editar pago' : 'Registrar pago', `<p class="mudo">Anotá plata que ya se pasó. Wasaplit no mueve dinero.</p><div class="dos"><label class="c">Pagó<select name="from">${ops(gente(g), from)}</select></label><label class="c">Recibió<select name="to">${ops(gente(g), to)}</select></label></div>
-      <div class="c">Monto<div class="monto"><select name="cur" aria-label="Moneda">${curOps(e ? e.cur : pre.cur || g.cur)}</select><input name="amount" aria-label="Monto" inputmode="decimal" autocomplete="off" placeholder="0" value="${amt ? num(amt) : ''}"></div></div>
+      <div class="c">Monto<div class="monto">${curSel(e ? e.cur : pre.cur || g.cur)}<input name="amount" aria-label="Monto" inputmode="decimal" autocomplete="off" placeholder="0" value="${amt ? num(amt) : ''}"></div></div>
       <div class="dos"><label class="c">Fecha<input type="date" name="date" value="${e ? e.date : hoy()}"></label><label class="c">Nota (opcional)<input name="desc" maxlength="80" autocomplete="off" placeholder="Transferencia" value="${e ? esc(e.desc) : ''}"></label></div>`,
     pieOk('Guardar pago', e ? `<button type="button" class="btn rojo" data-act="borrar" data-id="${id}">Borrar</button>` : ''), f => {
       const x = f.elements, amount = parse(x.amount.value); if (x.from.value === x.to.value) return err('Quien paga y quien recibe no pueden ser la misma persona.', x.to);
@@ -221,8 +223,9 @@
   }
   async function copiar(txt, ok) { try { await navigator.clipboard.writeText(txt); toast(ok); return true; } catch (e) { return false; } }
   async function compartir() {
-    const g = G(), url = await Store.link(g);
-    abrir('Compartir grupo', `<p>${Store.online ? 'Quien abra este link entra al grupo, ve los gastos y puede cargar los suyos.' : 'El link lleva una copia del grupo como está ahora. Si después cargás más gastos, volvé a mandarlo: los cambios de los dos se unen sin pisarse.'}</p><label class="c">Link<input readonly id="url" value="${esc(url)}"></label>`, '<span class="err" role="alert"></span><button class="btn">Copiar link</button>', async () => { if (await copiar(url, 'Link copiado.')) dlg.close(); else { err('Copialo a mano desde el campo.'); $('#url').select(); } });
+    const g = G(); if (Store.online) { toast('Preparando el link…'); await Store.sync(g.id); if (Store.status === 'error') return toast('No se pudo guardar el grupo en la planilla. Revisá tu conexión y probá de nuevo.'); $('#toast').innerHTML = ''; }
+    const url = await Store.link(G()), wa = 'https://wa.me/?text=' + encodeURIComponent(`Sumate a "${g.name}" en Wasaplit: ${url}`);
+    abrir('Compartir grupo', `<p>${Store.online ? 'Quien abra este link entra al grupo, ve los gastos y puede cargar los suyos.' : 'El link lleva una copia del grupo como está ahora. Si después cargás más gastos, volvé a mandarlo: los cambios de los dos se unen sin pisarse.'}</p><label class="c">Link<input readonly id="url" value="${esc(url)}"></label>`, `<span class="err" role="alert"></span>${Store.online ? `<a class="btn linea" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<button class="btn">Copiar link</button>`, async () => { if (await copiar(url, 'Link copiado.')) dlg.close(); else { err('Copialo a mano desde el campo.'); $('#url').select(); } });
   }
   function resumen(g) { const p = (id) => g.members[id].name; return `*${g.name}*: así quedan las cuentas\n` + Object.keys(balances(g)).flatMap(c => debts(g, c).map(d => `• ${p(d.from)} le pasa ${money(d.amount, c)} a ${p(d.to)}`)).join('\n'); }
 

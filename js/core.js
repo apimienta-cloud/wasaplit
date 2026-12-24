@@ -1,7 +1,7 @@
 /* Wasaplit · lógica pura (sin DOM). Todos los montos son enteros en centésimos. */
 (function (root) {
   'use strict';
-  const CURS = { UYU: '$', USD: 'U$S', ARS: 'AR$', BRL: 'R$', EUR: '€' };
+  const CURS = { UYU: '$', USD: 'U$S' };
   const CATS = { comida: 'Comida', super: 'Súper', salidas: 'Salidas', transporte: 'Transporte', alojamiento: 'Alojamiento', casa: 'Casa', servicios: 'Servicios', regalos: 'Regalos', trabajo: 'Trabajo', otros: 'Otros' };
   const MODES = ['igual', 'montos', 'porcentaje', 'partes'];
   const PALABRAS = {
