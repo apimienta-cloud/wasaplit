@@ -4,12 +4,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 test('la planilla guarda, une y devuelve el grupo', () => {
-  const rows = [], props = {};
+  const rows = [];
   const hoja = { getLastRow: () => rows.length, appendRow: r => rows.push(r), setFrozenRows() {},
     getRange: (f, c, n) => ({ getValues: () => rows.slice(f - 1, f - 1 + n), setNumberFormat() { return this; }, setValues(v) { v.forEach((r, i) => { rows[f - 1 + i] = r.map(String); }); } }) };
-  const ss = { getId: () => 'x', getSheetByName: () => hoja };
-  const ctx = vm.createContext({ SpreadsheetApp: { getActiveSpreadsheet: () => ss, openById: () => ss },
-    PropertiesService: { getScriptProperties: () => ({ setProperty: (k, v) => { props[k] = v; }, getProperty: k => props[k] }) },
+  const ss = { getSheetByName: () => hoja };
+  const ctx = vm.createContext({ SpreadsheetApp: { getActiveSpreadsheet: () => ss },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     ContentService: { MimeType: { JSON: 1 }, createTextOutput: t => ({ setMimeType: () => t }) } });
   vm.runInContext(fs.readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8'), ctx);
