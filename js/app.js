@@ -95,12 +95,12 @@
   /* ---------- Rutas ---------- */
   async function ruta() {
     const [, a, b] = (location.hash.match(/^#\/(\w+)\/([\w-]+)$/) || []);
-    if (dlg.open) dlg.close();
+    delete dlg.dataset.fija; if (dlg.open) dlg.close();
     st.q = '';
-    if (a === 'g' && Store.groups[b]) { if (st.gid !== b) st.tab = 'gastos'; st.gid = b; pintar(); scrollTo(0, 0); Store.sync(b); return; }
+    if (a === 'g' && Store.groups[b]) { if (st.gid !== b) st.tab = 'gastos'; st.gid = b; pintar(); scrollTo(0, 0); Store.sync(b); if (!Store.me(b)) quien(true); return; }
     st.gid = null; pintar();
     if (!a) Object.keys(Store.groups).forEach(Store.sync);
-    if (a === 'unirse') {
+    if (a === 'unirse' || (a === 'g' && Store.online)) {
       toast('Abriendo el grupo…');
       let g = null; try { g = await Store.join(b); } catch (e) { return toast('No se pudo abrir el grupo. Revisá tu conexión y probá de nuevo.'); }
       if (!g) return toast('Ese link no corresponde a ningún grupo.');
@@ -111,7 +111,7 @@
       entrar(nuevo.id); if (ya) toast('Grupo actualizado con lo que venía en el link.');
     }
   }
-  function entrar(id) { history.replaceState(null, '', '#/g/' + id); st.gid = id; st.tab = 'gastos'; pintar(); if (!Store.me(id)) quien(); }
+  function entrar(id) { history.replaceState(null, '', '#/g/' + id); st.gid = id; st.tab = 'gastos'; pintar(); quien(true); }
   const ir = h => { if (location.hash === h) ruta(); else location.hash = h; };
 
   /* ---------- Piezas ---------- */
@@ -130,7 +130,21 @@
   const cambiar = (g, f) => { const c = structuredClone(g); f(c); Store.save(c); pintar(); };
   const nuevoTs = viejo => Math.max(Date.now(), (viejo || 0) + 1);
 
-  function quien() { const g = G(); abrir('¿Quién sos?', `<p>Así Wasaplit te muestra tus propias cuentas en ${esc(g.name)}.</p><div class="elige">${miembros(g).map(m => `<button type="button" data-act="soy" data-id="${m.id}">${esc(m.name)}</button>`).join('')}</div>`); }
+  /* Con fija=true no se puede cerrar sin elegir: así nadie carga gastos a nombre de otro. */
+  function quien(fija) {
+    const g = G(), me = Store.me(g.id);
+    abrir('¿Quién sos?', `<p>${fija ? `Entraste a <b>${esc(g.name)}</b>. Elegí tu nombre para ver tus cuentas y cargar tus gastos.` : `Así Wasaplit te muestra tus propias cuentas en ${esc(g.name)}.`}</p>
+      <div class="elige">${miembros(g).map(m => `<button type="button" data-act="soy" data-id="${m.id}">${esc(m.name)}${m.id === me ? ' <small>(elegido en este dispositivo)</small>' : ''}</button>`).join('')}</div>
+      <label class="c">¿No estás en la lista?<input name="nuevo" maxlength="40" autocomplete="off" placeholder="Tu nombre"></label>`, pieOk('Sumarme'), f => {
+      const el = f.elements.nuevo, name = el.value.trim(), c = structuredClone(G()), ms = miembros(c);
+      if (!name) return err('Elegí tu nombre o escribilo.', el);
+      if (ms.some(m => m.name.toLowerCase() === name.toLowerCase())) return err('Ese nombre ya está: elegilo en la lista.', el);
+      const id = uid(); c.members[id] = { id, name, pos: Math.max(...ms.map(m => m.pos)) + 1, updatedAt: nuevoTs(), deleted: false };
+      Store.save(c); elegir(id);
+    });
+    if (fija) { $('.x', dlg).remove(); dlg.dataset.fija = '1'; }
+  }
+  function elegir(id) { delete dlg.dataset.fija; Store.setMe(st.gid, id); dlg.close(); pintar(); toast(`Listo, sos ${G().members[id].name}.`); }
 
   const filaPer = (m, i) => `<div class="per"><input name="p" data-id="${m ? m.id : ''}" maxlength="40" autocomplete="off" aria-label="Nombre de la persona ${i + 1}" placeholder="Nombre" value="${m ? esc(m.name) : ''}"><button type="button" class="x" data-act="quitar" aria-label="Quitar persona">×</button></div>`;
   function formGrupo(g) {
@@ -240,8 +254,8 @@
   /* ---------- Acciones ---------- */
   const A = {
     home: () => ir('#/'), abrir: d => ir('#/g/' + d.id), nuevo: () => formGrupo(), ejemplo, ajustes: () => formGrupo(G()), gasto: () => formGasto(), 'ed-gasto': d => formGasto(d.id), 'ed-pago': d => formPago(d.id),
-    saldar: d => formPago(null, d), pagar: () => formPago(), compartir, quien, cerrar: () => dlg.close(),
-    tab: d => { st.tab = d.t; pintar(); }, soy: d => { Store.setMe(st.gid, d.id); dlg.close(); pintar(); },
+    saldar: d => formPago(null, d), pagar: () => formPago(), compartir, quien: () => quien(), cerrar: () => dlg.close(),
+    tab: d => { st.tab = d.t; pintar(); }, soy: d => elegir(d.id),
     mas: () => { const p = $('#pers'); p.insertAdjacentHTML('beforeend', filaPer(null, p.children.length)); $('input', p.lastElementChild).focus(); },
     quitar: (d, el) => { const fila = el.closest('.per'), id = $('input', fila).dataset.id; if (id && vivos(G()).some(e => e.payer === id || id in e.shares)) return err('Esa persona tiene gastos cargados: no se puede quitar.'); fila.remove(); },
     borrar: d => { const g = G(), e = g.entries[d.id]; const marcar = del => cambiar(G(), c => { const x = c.entries[d.id]; x.deleted = del; x.updatedAt = nuevoTs(x.updatedAt); }); marcar(true); dlg.close(); toast(e.kind === 'pago' ? 'Pago borrado.' : 'Gasto borrado.', 'Deshacer', () => marcar(false)); },
@@ -249,8 +263,10 @@
     copiar: () => copiar(resumen(G()), 'Resumen copiado, listo para pegar en WhatsApp.').then(ok => { if (!ok) toast('El navegador no dejó copiar.'); }),
     csv: () => { const g = G(), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Core.csv(g)], { type: 'text/csv' })); a.download = g.name.replace(/[^\p{L}\p{N} _-]/gu, '').trim() + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
   };
-  document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) A[b.dataset.act](b.dataset, b); else if (e.target === dlg) { const r = dlg.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) dlg.close(); } });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) A[b.dataset.act](b.dataset, b); else if (e.target === dlg && !dlg.dataset.fija) { const r = dlg.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) dlg.close(); } });
   app.addEventListener('input', e => { if (e.target.id === 'q') { st.q = e.target.value; $('#lista').innerHTML = listaHtml(G()); } });
+  dlg.addEventListener('cancel', e => { if (dlg.dataset.fija) e.preventDefault(); });
+  dlg.addEventListener('close', () => { if (dlg.dataset.fija && G()) quien(true); }); // algunos navegadores cierran igual con doble Esc
   addEventListener('hashchange', ruta);
   Store.onChange(pintar);
   if (Store.online) { setInterval(() => { if (st.gid && !document.hidden) Store.sync(st.gid); }, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden && st.gid) Store.sync(st.gid); }); }

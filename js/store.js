@@ -34,7 +34,7 @@
     } catch (e) { setStatus('error'); }
   }
   async function join(id) {
-    if (db.groups[id]) return db.groups[id];
+    if (db.groups[id]) { await sync(id); return db.groups[id]; }
     if (!API || !Core.ID.test(id)) return null;
     const g = await call({ action: 'get', id });
     if (g && g.id === id) { db.groups[id] = g; persist(); return g; }
