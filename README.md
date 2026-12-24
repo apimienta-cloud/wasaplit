@@ -2,26 +2,32 @@
 
 Web para dividir gastos en grupo, con la identidad de Wasabi. HTML, CSS y JavaScript, sin build ni dependencias.
 
-- Grupos con varias personas y gastos en pesos uruguayos, dólares, pesos argentinos, reales o euros. Cada moneda lleva su propio saldo.
+- Grupos con varias personas y gastos en pesos uruguayos (UYU) o dólares (USD). Cada moneda lleva su propio saldo.
 - División en partes iguales, por montos, por porcentaje o por partes.
 - Saldos por persona, deudas simplificadas y registro de pagos (la web no mueve dinero).
 - Resumen por categoría, búsqueda, resumen para copiar en WhatsApp y descarga en CSV.
 
 ## Usarla
 
-Abrí `index.html` en el navegador, o publicá la carpeta en GitHub Pages (Settings → Pages → `main` / root) o Netlify.
+**https://apimienta-cloud.github.io/wasaplit/** · se actualiza sola con cada cambio en `main`.
 
 ## Cómo se guardan los datos
 
-**Sin configurar nada:** cada navegador guarda sus grupos. "Compartir" genera un link con una copia del grupo adentro; al abrirlo, los cambios se unen con los que ya había. Quien tenga el link ve esos gastos.
+Los grupos se guardan en una planilla de Google a través de `apps-script/Code.gs`, y una copia queda en cada navegador. Si no hay conexión, los cambios se mandan después. Si dos personas editan lo mismo, gana la edición más nueva.
 
-**Con Google Sheets, para que todos vean lo mismo:**
+El link que genera "Compartir" abre ese grupo con los datos al día.
 
-1. Creá una planilla en Google Drive y abrí **Extensiones → Apps Script**.
-2. Pegá el contenido de `apps-script/Code.gs` y guardá.
-3. Ejecutá la función `setup` una vez y aceptá los permisos.
-4. **Implementar → Nueva implementación → Aplicación web**. Ejecutar como: *Yo*. Acceso: *Cualquier persona*.
+### Pasarla a otra planilla o a otra cuenta
+
+El script corre con la cuenta que lo publicó: si esa cuenta se da de baja, la web deja de sincronizar. Para mudarla:
+
+1. En la cuenta nueva, creá una planilla y abrí **Extensiones → Apps Script**.
+2. Pegá `apps-script/Code.gs`, guardá, ejecutá `setup` una vez y aceptá el permiso (solo accede a esa planilla).
+3. Copiá la hoja `Datos` de la planilla vieja, si querés conservar los grupos.
+4. **Implementar → Nueva implementación → Aplicación web**. Ejecutar como: *Yo*. Acceso: *Cualquier usuario*.
 5. Pegá la URL que termina en `/exec` en `config.js`.
+
+Con `API` vacía en `config.js`, la web funciona sin planilla: cada navegador guarda lo suyo y el link lleva una copia del grupo.
 
 No hay usuarios ni contraseñas: el link del grupo es la llave. Quien lo tenga puede ver y editar ese grupo.
 
