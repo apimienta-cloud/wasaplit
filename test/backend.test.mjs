@@ -20,6 +20,7 @@ test('la planilla guarda, une y devuelve el grupo', () => {
   assert.equal(post({ action: 'sync', group: g(9, 'Último') }).group.name, 'Último');
   assert.equal(rows.length, 3);
   assert.equal(post({ action: 'get', id: 'grupo1' }).group.members.anaa.name, 'Ana');
+  assert.deepEqual(post({ action: 'list' }).groups, [{ id: 'grupo1', name: 'Último', people: ['Ana'], t: 9 }]);
   assert.equal(post({ action: 'get', id: 'otro9' }).group, null);
   assert.equal(post({ action: 'borrar', id: 'x' }).ok, false);
 });
