@@ -53,6 +53,9 @@ button { cursor: pointer; background: none; border: 0; padding: 0; text-align: l
 .der { text-align: right; } .der b { font-weight: 800; white-space: nowrap; } .der small { display: block; font-size: 13px; }
 .vacio { padding: 48px 0; max-width: 46ch; } .vacio h2 { font-size: 26px; font-weight: 800; letter-spacing: -.03em; color: var(--verde); margin-bottom: 8px; } .vacio .acc { margin-top: 20px; }
 
+.entrar { display: inline-block; padding: 7px 16px; border: 1.5px solid #CDD2C4; border-radius: 999px; font-weight: 700; font-size: 14px; color: var(--verde); } .grupo:hover .entrar { border-color: var(--verde); }
+.nota { padding: 16px 0; } .otros { padding-top: 0; }
+
 /* Grupo */
 .tabs { display: none; }
 .cols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 48px; padding-top: 28px; padding-bottom: 60px; }
