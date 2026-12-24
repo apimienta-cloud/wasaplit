@@ -1,7 +1,7 @@
 /**
  * Wasaplit · backend en Google Sheets.
  * Cada persona, gasto y pago es una fila. Gana siempre la edición más nueva.
- * El id del grupo hace de llave: quien tiene el link, entra.
+ * La web muestra todos los grupos: cualquiera que entre puede verlos y editarlos.
  *
  * @OnlyCurrentDoc
  */
@@ -23,6 +23,7 @@ function doPost(e) {
   try {
     if (e.postData.contents.length > 2000000) throw new Error('Grupo demasiado grande');
     var req = JSON.parse(e.postData.contents);
+    if (req.action === 'list') return salida_({ ok: true, groups: listar_(hoja_()) });
     var id = req.action === 'get' ? req.id : req.group && req.group.id;
     if (!ID.test(id)) throw new Error('Grupo inválido');
     lock.waitLock(20000);
@@ -43,6 +44,23 @@ function leer_(hoja, id) {
     if (String(f[0]) === id) out[f[1] + ':' + f[2]] = { fila: i + 2, t: Number(f[3]), obj: JSON.parse(f[4]) };
   });
   return out;
+}
+
+/** Nombre, gente y última actividad de cada grupo, del más reciente al más viejo. */
+function listar_(hoja) {
+  var gs = {}, n = hoja.getLastRow();
+  if (n < 2) return [];
+  hoja.getRange(2, 1, n - 1, 5).getValues().forEach(function (f) {
+    var g = gs[f[0]] || (gs[f[0]] = { id: String(f[0]), name: '', people: [], t: 0 });
+    g.t = Math.max(g.t, Number(f[3]) || 0);
+    if (f[1] === 'gasto') return;
+    var o = JSON.parse(f[4]);
+    if (f[1] === 'grupo') g.name = o.name;
+    if (f[1] === 'persona' && !o.deleted) g.people.push(o.name);
+  });
+  return Object.keys(gs).map(function (k) { return gs[k]; })
+    .filter(function (g) { return g.name && g.name !== 'Ejemplo: finde en La Paloma'; })
+    .sort(function (a, b) { return b.t - a.t; });
 }
 
 function guardar_(hoja, filas, g) {
