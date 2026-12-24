@@ -9,21 +9,28 @@
   } catch (e) { okDisco = false; }
 
   function persist() { try { localStorage.setItem(KEY, JSON.stringify(db)); okDisco = true; } catch (e) { okDisco = false; } }
-  function save(g) { db.groups[g.id] = g; persist(); if (API) push(g.id); }
+  function save(g) { db.groups[g.id] = g; persist(); if (API && !local(g.id)) push(g.id); }
   function remove(id) { delete db.groups[id]; delete db.me[id]; persist(); }
   function setMe(id, m) { db.me[id] = m; persist(); }
 
   /* --- Planilla (Apps Script) --- */
   const timers = {}; let status = API ? 'ok' : 'local';
   const setStatus = s => { if (s !== status) { status = s; listener(); } };
-  async function call(body) {
+  async function pedir(body) {
     // text/plain evita el preflight que Apps Script no responde
     const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
-    const j = await r.json(); if (!j.ok) throw new Error(j.error || 'Error'); return j.group ? Core.clean(j.group) : null;
+    const j = await r.json(); if (!j.ok) throw new Error(j.error || 'Error'); return j;
   }
+  async function call(body) { const j = await pedir(body); return j.group ? Core.clean(j.group) : null; }
+  /* Todos los grupos de la planilla */
+  async function list() {
+    const s = (x, n) => String(x == null ? '' : x).slice(0, n);
+    return ((await pedir({ action: 'list' })).groups || []).filter(g => g && Core.ID.test(g.id)).map(g => ({ id: g.id, name: s(g.name, 60), people: (Array.isArray(g.people) ? g.people : []).map(p => s(p, 40)) }));
+  }
+  const local = id => id.startsWith('ejemplo'); // el ejemplo nunca sale de este navegador
   function push(id) { clearTimeout(timers[id]); timers[id] = setTimeout(() => sync(id), 600); }
   async function sync(id) {
-    if (!API || !db.groups[id]) return;
+    if (!API || local(id) || !db.groups[id]) return;
     try {
       const remote = await call({ action: 'sync', group: db.groups[id] });
       if (remote && remote.id === id && db.groups[id]) {
@@ -56,6 +63,6 @@
   window.Store = {
     get groups() { return db.groups; }, get status() { return okDisco ? status : 'nodisk'; }, online: !!API,
     me: id => { const g = db.groups[id], m = db.me[id]; return g && m && g.members[m] && !g.members[m].deleted ? m : null; },
-    save, remove, setMe, sync, join, link, fromLink, onChange: f => { listener = f; }
+    save, remove, setMe, sync, list, local, join, link, fromLink, onChange: f => { listener = f; }
   };
 })();

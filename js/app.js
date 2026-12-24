@@ -27,18 +27,29 @@
   }
   function mio(g) { const me = Store.me(g.id), b = balances(g), o = {}; if (me) for (const c in b) if (b[c][me]) o[c] = b[c][me]; return o; }
 
+  let todos = null, falloLista = false; // grupos de la planilla
+  async function traerTodos() {
+    if (!Store.online) return;
+    const antes = JSON.stringify([todos, falloLista]);
+    try { todos = await Store.list(); falloLista = false; } catch (e) { falloLista = true; }
+    if (!st.gid && JSON.stringify([todos, falloLista]) !== antes) home();
+  }
   function home() {
-    const gs = Object.values(Store.groups).sort((a, b) => act(b) - act(a)), tot = {};
+    const gs = Object.values(Store.groups).sort((a, b) => act(b) - act(a)), tot = {}, otros = (todos || []).filter(g => !Store.groups[g.id]);
     for (const g of gs) { const m = mio(g); for (const c in m) tot[c] = (tot[c] || 0) + m[c]; }
-    const lista = gs.map(g => {
-      const m = mio(g), cs = Object.keys(m), n = miembros(g).length;
-      const d = !Store.me(g.id) ? '' : cs.length ? cs.map(c => `<small class="${m[c] > 0 ? 'cobra' : 'debe'}">${m[c] > 0 ? 'te deben' : 'debés'}</small><b class="${m[c] > 0 ? 'cobra' : 'debe'}">${money(Math.abs(m[c]), c)}</b>`).join('') : '<small>a mano</small>';
-      return `<button class="grupo" data-act="abrir" data-id="${g.id}"><span><b>${esc(g.name)}</b><small>${n} ${n === 1 ? 'persona' : 'personas'}</small></span><span class="der">${d}</span></button>`;
+    const fila = (accion, id, name, gente, d) => `<button class="grupo" data-act="${accion}" data-id="${id}"><span><b>${esc(name)}</b><small>${esc(gente.join(', '))}</small></span><span class="der">${d}</span></button>`;
+    const mios = gs.map(g => {
+      const m = mio(g), cs = Object.keys(m);
+      const d = !Store.me(g.id) ? '<small>elegí quién sos</small>' : cs.length ? cs.map(c => `<small class="${m[c] > 0 ? 'cobra' : 'debe'}">${m[c] > 0 ? 'te deben' : 'debés'}</small><b class="${m[c] > 0 ? 'cobra' : 'debe'}">${money(Math.abs(m[c]), c)}</b>`).join('') : '<small>a mano</small>';
+      return fila('abrir', g.id, g.name, miembros(g).map(p => nom(g, p.id)), d);
     }).join('');
+    const resto = otros.map(g => fila('entrar', g.id, g.name, g.people, '<span class="entrar">Entrar</span>')).join('');
+    const nota = !Store.online ? '' : falloLista && !todos ? '<p class="nota debe">No se pudo cargar la lista de grupos. <button class="txt" data-act="reintentar">Reintentar</button></p>' : !todos ? '<p class="nota mudo" role="status">Buscando los grupos…</p>' : '';
+    const vacio = !gs.length && !otros.length && !nota;
     app.innerHTML = `<header class="top"><div class="wrap"><div class="barra">${marca}</div>
-      <div class="hero"><div>${gs.length ? '<h1>Entre todos tus grupos</h1>' + saldoHtml(tot) : '<h1>Gastos compartidos, cuentas claras</h1>'}</div></div></div></header>${aviso()}
-      <main class="wrap">${gs.length ? `<div class="seccion"><h2>Grupos</h2><button class="btn" data-act="nuevo">Crear grupo</button></div><div class="grupos">${lista}</div>`
-        : `<div class="vacio"><h2>Armá tu primer grupo</h2><p>Sumá a la gente, cargá lo que pagó cada uno y Wasaplit te dice quién le debe a quién, con la menor cantidad de transferencias.</p><div class="acc"><button class="btn" data-act="nuevo">Crear grupo</button><button class="btn linea" data-act="ejemplo">Ver un ejemplo</button></div></div>`}</main>`;
+      <div class="hero"><div>${gs.length ? '<h1>Entre todos tus grupos</h1>' + saldoHtml(tot) : '<h1>Gastos compartidos, cuentas claras</h1><p class="gente">Entrá a tu grupo o armá uno nuevo.</p>'}</div></div></div></header>${aviso()}
+      <main class="wrap">${vacio ? `<div class="vacio"><h2>Armá el primer grupo</h2><p>Sumá a la gente, cargá lo que pagó cada uno y Wasaplit te dice quién le debe a quién, con la menor cantidad de transferencias.</p><div class="acc"><button class="btn" data-act="nuevo">Crear grupo</button><button class="btn linea" data-act="ejemplo">Ver un ejemplo</button></div></div>`
+        : `<div class="seccion"><h2>${gs.length ? 'Tus grupos' : 'Todos los grupos'}</h2><button class="btn" data-act="nuevo">Crear grupo</button></div>${gs.length ? `<div class="grupos">${mios}</div>` : ''}${gs.length && resto ? '<div class="seccion otros"><h2>Otros grupos</h2></div>' : ''}${resto ? `<div class="grupos">${resto}</div>` : ''}${nota}`}</main>`;
     document.title = 'Wasaplit · Gastos compartidos';
   }
   const act = g => Math.max(g.updatedAt, ...Object.values(g.entries).map(e => e.updatedAt));
@@ -99,7 +110,7 @@
     st.q = '';
     if (a === 'g' && Store.groups[b]) { if (st.gid !== b) st.tab = 'gastos'; st.gid = b; pintar(); scrollTo(0, 0); Store.sync(b); if (!Store.me(b)) quien(true); return; }
     st.gid = null; pintar();
-    if (!a) Object.keys(Store.groups).forEach(Store.sync);
+    if (!a) { traerTodos(); Object.keys(Store.groups).forEach(Store.sync); }
     if (a === 'unirse' || (a === 'g' && Store.online)) {
       toast('Abriendo el grupo…');
       let g = null; try { g = await Store.join(b); } catch (e) { return toast('No se pudo abrir el grupo. Revisá tu conexión y probá de nuevo.'); }
@@ -237,14 +248,15 @@
   }
   async function copiar(txt, ok) { try { await navigator.clipboard.writeText(txt); toast(ok); return true; } catch (e) { return false; } }
   async function compartir() {
-    const g = G(); if (Store.online) { toast('Preparando el link…'); await Store.sync(g.id); if (Store.status === 'error') return toast('No se pudo guardar el grupo en la planilla. Revisá tu conexión y probá de nuevo.'); $('#toast').innerHTML = ''; }
+    const g = G(); if (Store.local(g.id)) return toast('Este grupo es un ejemplo y queda solo en tu navegador. Creá uno para compartirlo.');
+    if (Store.online) { toast('Preparando el link…'); await Store.sync(g.id); if (Store.status === 'error') return toast('No se pudo guardar el grupo en la planilla. Revisá tu conexión y probá de nuevo.'); $('#toast').innerHTML = ''; }
     const url = await Store.link(G()), wa = 'https://wa.me/?text=' + encodeURIComponent(`Sumate a "${g.name}" en Wasaplit: ${url}`);
     abrir('Compartir grupo', `<p>${Store.online ? 'Quien abra este link entra al grupo, ve los gastos y puede cargar los suyos.' : 'El link lleva una copia del grupo como está ahora. Si después cargás más gastos, volvé a mandarlo: los cambios de los dos se unen sin pisarse.'}</p><label class="c">Link<input readonly id="url" value="${esc(url)}"></label>`, `<span class="err" role="alert"></span>${Store.online ? `<a class="btn linea" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<button class="btn">Copiar link</button>`, async () => { if (await copiar(url, 'Link copiado.')) dlg.close(); else { err('Copialo a mano desde el campo.'); $('#url').select(); } });
   }
   function resumen(g) { const p = (id) => g.members[id].name; return `*${g.name}*: así quedan las cuentas\n` + Object.keys(balances(g)).flatMap(c => debts(g, c).map(d => `• ${p(d.from)} le pasa ${money(d.amount, c)} a ${p(d.to)}`)).join('\n'); }
 
   function ejemplo() {
-    const ids = { a: uid(), b: uid(), c: uid(), d: uid() }, now = Date.now(), g = { id: uid(20), name: 'Ejemplo: finde en La Paloma', cur: 'UYU', simplify: true, updatedAt: now, members: {}, entries: {} };
+    const ids = { a: uid(), b: uid(), c: uid(), d: uid() }, now = Date.now(), g = { id: 'ejemplo' + uid(12), name: 'Ejemplo: finde en La Paloma', cur: 'UYU', simplify: true, updatedAt: now, members: {}, entries: {} };
     [['a', 'Martín'], ['b', 'Lucía'], ['c', 'Mateo'], ['d', 'Sofía']].forEach(([k, name], pos) => { g.members[ids[k]] = { id: ids[k], name, pos, updatedAt: now, deleted: false }; });
     const add = (i, desc, monto, cat, p, quienes, dias, cur = 'UYU') => { const vals = Object.fromEntries([...quienes].map(k => [ids[k], 1])), f = new Date(now - dias * 864e5), id = uid(14); g.entries[id] = { id, kind: 'gasto', desc, amount: monto * 100, cur, date: f.toISOString().slice(0, 10), cat, payer: ids[p], mode: 'igual', vals, shares: split(monto * 100, 'igual', vals).shares, createdAt: now + i, updatedAt: now, deleted: false }; };
     add(1, 'Cabaña, dos noches', 9600, 'alojamiento', 'a', 'abcd', 6); add(2, 'Nafta ida y vuelta', 3450, 'transporte', 'c', 'abcd', 6); add(3, 'Súper', 4280, 'super', 'b', 'abcd', 5); add(4, 'Carne y carbón', 2790, 'comida', 'd', 'abcd', 5); add(5, 'Birras en el puerto', 1560, 'salidas', 'b', 'abc', 4); add(6, 'Peajes', 680, 'transporte', 'c', 'abcd', 4);
@@ -253,13 +265,13 @@
 
   /* ---------- Acciones ---------- */
   const A = {
-    home: () => ir('#/'), abrir: d => ir('#/g/' + d.id), nuevo: () => formGrupo(), ejemplo, ajustes: () => formGrupo(G()), gasto: () => formGasto(), 'ed-gasto': d => formGasto(d.id), 'ed-pago': d => formPago(d.id),
+    home: () => ir('#/'), abrir: d => ir('#/g/' + d.id), entrar: d => ir('#/unirse/' + d.id), reintentar: () => { falloLista = false; home(); traerTodos(); }, nuevo: () => formGrupo(), ejemplo, ajustes: () => formGrupo(G()), gasto: () => formGasto(), 'ed-gasto': d => formGasto(d.id), 'ed-pago': d => formPago(d.id),
     saldar: d => formPago(null, d), pagar: () => formPago(), compartir, quien: () => quien(), cerrar: () => dlg.close(),
     tab: d => { st.tab = d.t; pintar(); }, soy: d => elegir(d.id),
     mas: () => { const p = $('#pers'); p.insertAdjacentHTML('beforeend', filaPer(null, p.children.length)); $('input', p.lastElementChild).focus(); },
     quitar: (d, el) => { const fila = el.closest('.per'), id = $('input', fila).dataset.id; if (id && vivos(G()).some(e => e.payer === id || id in e.shares)) return err('Esa persona tiene gastos cargados: no se puede quitar.'); fila.remove(); },
     borrar: d => { const g = G(), e = g.entries[d.id]; const marcar = del => cambiar(G(), c => { const x = c.entries[d.id]; x.deleted = del; x.updatedAt = nuevoTs(x.updatedAt); }); marcar(true); dlg.close(); toast(e.kind === 'pago' ? 'Pago borrado.' : 'Gasto borrado.', 'Deshacer', () => marcar(false)); },
-    salir: () => { const g = G(); abrir('¿Quitar el grupo?', `<p>"${esc(g.name)}" se borra de este dispositivo. ${Store.online ? 'El resto lo sigue viendo, y podés volver con el link.' : 'Si no tenés un link guardado, no se puede recuperar.'}</p>`, '<button type="button" class="btn linea" data-act="cerrar">Cancelar</button><span class="err"></span><button class="btn">Quitar grupo</button>', () => { Store.remove(g.id); dlg.close(); ir('#/'); }); },
+    salir: () => { const g = G(); abrir('¿Quitar el grupo?', `<p>"${esc(g.name)}" se borra de este dispositivo. ${Store.online && !Store.local(g.id) ? 'El resto lo sigue viendo, y podés volver a entrar desde la lista de grupos.' : 'Si no tenés un link guardado, no se puede recuperar.'}</p>`, '<button type="button" class="btn linea" data-act="cerrar">Cancelar</button><span class="err"></span><button class="btn">Quitar grupo</button>', () => { Store.remove(g.id); dlg.close(); ir('#/'); }); },
     copiar: () => copiar(resumen(G()), 'Resumen copiado, listo para pegar en WhatsApp.').then(ok => { if (!ok) toast('El navegador no dejó copiar.'); }),
     csv: () => { const g = G(), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Core.csv(g)], { type: 'text/csv' })); a.download = g.name.replace(/[^\p{L}\p{N} _-]/gu, '').trim() + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
   };
@@ -269,6 +281,6 @@
   dlg.addEventListener('close', () => { if (dlg.dataset.fija && G()) quien(true); }); // algunos navegadores cierran igual con doble Esc
   addEventListener('hashchange', ruta);
   Store.onChange(pintar);
-  if (Store.online) { setInterval(() => { if (st.gid && !document.hidden) Store.sync(st.gid); }, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden && st.gid) Store.sync(st.gid); }); }
+  if (Store.online) { setInterval(() => { if (document.hidden) return; if (st.gid) Store.sync(st.gid); else traerTodos(); }, 20000); document.addEventListener('visibilitychange', () => { if (!document.hidden && st.gid) Store.sync(st.gid); }); }
   ruta();
 })();
