@@ -2,15 +2,20 @@
  * Wasaplit · backend en Google Sheets.
  * Cada persona, gasto y pago es una fila. Gana siempre la edición más nueva.
  * El id del grupo hace de llave: quien tiene el link, entra.
+ *
+ * @OnlyCurrentDoc
  */
 var HOJA = 'Datos';
 var ID = /^[a-z0-9]{4,40}$/;
 
-function setup() {
+/** Ejecutala una vez para dar el permiso. Solo accede a esta planilla. */
+function setup() { hoja_(); }
+
+function hoja_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  PropertiesService.getScriptProperties().setProperty('SHEET_ID', ss.getId());
   var h = ss.getSheetByName(HOJA) || ss.insertSheet(HOJA);
   if (!h.getLastRow()) { h.appendRow(['grupo', 'tipo', 'id', 'actualizado', 'json']); h.setFrozenRows(1); }
+  return h;
 }
 
 function doPost(e) {
@@ -21,7 +26,7 @@ function doPost(e) {
     var id = req.action === 'get' ? req.id : req.group && req.group.id;
     if (!ID.test(id)) throw new Error('Grupo inválido');
     lock.waitLock(20000);
-    var hoja = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID')).getSheetByName(HOJA);
+    var hoja = hoja_();
     var filas = leer_(hoja, id);
     if (req.action === 'sync') guardar_(hoja, filas, req.group);
     else if (req.action !== 'get') throw new Error('Acción desconocida');
