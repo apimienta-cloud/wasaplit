@@ -29,7 +29,7 @@ El script corre con la cuenta que lo publicó: si esa cuenta se da de baja, la w
 
 Con `API` vacía en `config.js`, la web funciona sin planilla: cada navegador guarda lo suyo y el link lleva una copia del grupo.
 
-No hay usuarios ni contraseñas: el link del grupo es la llave. Quien lo tenga puede ver y editar ese grupo.
+No hay usuarios ni contraseñas: el inicio muestra todos los grupos de la planilla, y cualquiera que entre a la web puede verlos y editarlos. El grupo de ejemplo queda solo en el navegador de quien lo abre.
 
 ## Archivos
 
